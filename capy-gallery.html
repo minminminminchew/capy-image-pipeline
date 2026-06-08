@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capy Upload Gallery</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f0f13;
+    color: #e8e8f0;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: #18181f;
+    border-bottom: 1px solid #2a2a38;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 1px 4px rgba(0,0,0,.25);
+  }
+  .header h1 { font-size: 17px; font-weight: 600; color: #e8e8f0; flex-shrink: 0; }
+  .header h1 span { color: #7c6af7; }
+  #total-count {
+    font-size: 12px; color: #9d8ff5;
+    background: #2a2548; padding: 3px 10px; border-radius: 20px;
+  }
+
+  /* ── Filter tabs ── */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-btn {
+    padding: 4px 12px; border-radius: 20px; border: 1px solid #3a3a50;
+    background: transparent; color: #888; font-size: 12px; cursor: pointer; transition: all .15s;
+  }
+  .filter-btn:hover { border-color: #7c6af7; color: #7c6af7; }
+  .filter-btn.active { background: #7c6af7; border-color: #7c6af7; color: #fff; }
+
+  /* ── Bulk bar ── */
+  .bulk-bar {
+    display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap;
+  }
+  .sel-count { font-size: 12px; color: #888; white-space: nowrap; }
+
+  .btn {
+    padding: 5px 13px; border-radius: 8px; border: 1px solid #3a3a50;
+    background: #25253a; color: #c8c8dc; font-size: 12px; cursor: pointer;
+    transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover { background: #32324a; border-color: #7c6af7; }
+  .btn:disabled { opacity: .35; cursor: default; pointer-events: none; }
+  .btn.primary { background: #7c6af7; border-color: #7c6af7; color: #fff; }
+  .btn.primary:hover { background: #6a5be0; }
+  .btn.upload { background: #1a2e22; border-color: #2d6b44; color: #4ade80; }
+  .btn.upload:hover { background: #1e3828; border-color: #4ade80; }
+  .btn.danger { background: #2e1a1a; border-color: #7f2020; color: #ef4444; }
+
+  .status-select {
+    padding: 5px 10px; border-radius: 8px; border: 1px solid #3a3a50;
+    background: #25253a; color: #c8c8dc; font-size: 12px; cursor: pointer;
+  }
+
+  /* ── Upload progress overlay ── */
+  #upload-overlay {
+    display: none;
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    z-index: 200; align-items: center; justify-content: center;
+  }
+  #upload-overlay.show { display: flex; }
+  .upload-card {
+    background: #1e1e2e; border: 1px solid #2a2a38; border-radius: 14px;
+    padding: 28px 32px; min-width: 320px; max-width: 480px; width: 90%;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+  }
+  .upload-card h2 { font-size: 16px; color: #e8e8f0; margin-bottom: 16px; }
+  .upload-list { list-style: none; max-height: 260px; overflow-y: auto; }
+  .upload-list li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid #2a2a38; font-size: 13px;
+  }
+  .upload-list li:last-child { border-bottom: none; }
+  .up-icon { width: 18px; text-align: center; flex-shrink: 0; }
+  .up-name { flex: 1; color: #aaa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .up-status { font-size: 12px; white-space: nowrap; }
+  .up-pending { color: #aaa; }
+  .up-running { color: #d97706; }
+  .up-done    { color: #16a355; }
+  .up-err     { color: #ef4444; font-size: 11px; }
+  .upload-card .actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* ── Table ── */
+  .table-wrap { padding: 8px 16px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: #18181f; border-bottom: 1px solid #2a2a38; }
+  th {
+    padding: 6px 8px; text-align: left; font-size: 10px; font-weight: 600;
+    color: #666; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap;
+  }
+  th.th-check { width: 36px; }
+  th.th-thumb { width: 72px; }
+  th.th-status { width: 110px; }
+  th.th-date { width: 128px; }
+  th.th-size { width: 64px; }
+  th.th-copy { width: 68px; }
+  th.th-del  { width: 36px; }
+
+  tbody tr { border-bottom: 1px solid #1e1e2a; transition: background .1s; line-height: 1; }
+  tbody tr:hover { background: #181824; }
+  tbody tr.selected { background: #1c1a30; }
+  tbody tr.staged-row td { opacity: .85; }
+
+  td { padding: 3px 8px; vertical-align: middle; }
+
+  input[type=checkbox] { width: 13px; height: 13px; accent-color: #7c6af7; cursor: pointer; }
+
+  .thumb {
+    width: 54px; height: 34px; object-fit: cover; border-radius: 4px;
+    display: block; background: #2a2a3a;
+  }
+
+  .filename {
+    font-family: "SF Mono", monospace; font-size: 12px; color: #c8c8dc;
+    max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .url-cell {
+    font-family: "SF Mono", monospace; font-size: 11px; color: #7c6af7;
+    max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .url-cell.empty { color: #444; font-style: italic; }
+
+  .meta { font-size: 11px; color: #666; white-space: nowrap; }
+
+  /* status badges */
+  .status-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px;
+    font-size: 11px; font-weight: 500; cursor: pointer; user-select: none;
+    transition: opacity .15s; white-space: nowrap;
+  }
+  .status-badge:hover { opacity: .7; }
+  .s-待上传 { background: #2a2010; color: #fbbf24; border: 1px solid #78500a; }
+  .s-未使用 { background: #0e2018; color: #4ade80; border: 1px solid #166534; }
+  .s-已使用 { background: #1e1030; color: #c084fc; border: 1px solid #581c87; }
+  .s-归档   { background: #1c1c24; color: #64748b; border: 1px solid #334155; }
+
+  .copy-btn {
+    padding: 2px 7px; border-radius: 4px; border: 1px solid #3a3a50;
+    background: transparent; color: #666; font-size: 11px; cursor: pointer; transition: all .15s;
+  }
+  .copy-btn:hover { border-color: #7c6af7; color: #7c6af7; }
+  .copy-btn.copied { color: #16a355; border-color: #86efac; }
+  .copy-btn:disabled { opacity: .25; cursor: default; }
+
+  .del-btn {
+    padding: 2px 7px; border-radius: 4px; border: 1px solid transparent;
+    background: transparent; color: #444; font-size: 14px; cursor: pointer;
+    transition: all .15s; line-height: 1;
+  }
+  .del-btn:hover { background: #2e1a1a; border-color: #7f2020; color: #ef4444; }
+
+  /* ── Lightbox ── */
+  #lightbox {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.88);
+    z-index: 300;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+    cursor: zoom-out;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img {
+    max-width: 92vw;
+    max-height: 82vh;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 8px 60px rgba(0,0,0,.6);
+    cursor: default;
+  }
+  .lb-bar {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(20,20,40,.85); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 10px; padding: 8px 16px;
+    cursor: default;
+  }
+  .lb-name { font-size: 13px; color: #bbb; font-family: monospace; }
+  .lb-nav {
+    background: transparent; border: 1px solid rgba(255,255,255,.2);
+    color: #ccc; border-radius: 6px; padding: 4px 12px;
+    font-size: 16px; cursor: pointer; transition: all .15s;
+  }
+  .lb-nav:hover { border-color: #7c6af7; color: #fff; }
+  .lb-close {
+    background: transparent; border: none;
+    color: #888; font-size: 22px; cursor: pointer;
+    margin-left: 4px; transition: color .15s;
+  }
+  .lb-close:hover { color: #fff; }
+
+  .thumb { cursor: zoom-in; }
+
+  #toast {
+    position: fixed; bottom: 22px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #1a1a2e; color: #fff; padding: 9px 18px;
+    border-radius: 9px; font-size: 13px;
+    transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+    pointer-events: none; z-index: 999; white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(0,0,0,.15);
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  .empty {
+    text-align: center; padding: 60px 20px; color: #bbb;
+  }
+  .empty code {
+    font-size: 12px; background: #ededf4; padding: 3px 8px; border-radius: 4px; color: #666;
+  }
+
+  .reload-btn {
+    padding: 3px 9px; border-radius: 6px; border: 1px solid #dddde8;
+    background: transparent; color: #aaa; font-size: 12px; cursor: pointer;
+  }
+  .reload-btn:hover { color: #555; }
+
+  /* server status dot */
+  .server-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #ccc; flex-shrink: 0;
+  }
+  .server-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+  .server-dot.offline { background: #ef4444; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Capy <span>Gallery</span></h1>
+  <span id="total-count">0 张</span>
+  <span class="server-dot" id="server-dot" title="Server status"></span>
+
+  <div class="filters" id="filters">
+    <button class="filter-btn active" data-filter="all">全部</button>
+    <button class="filter-btn" data-filter="待上传">待上传</button>
+    <button class="filter-btn" data-filter="未使用">未使用</button>
+    <button class="filter-btn" data-filter="已使用">已使用</button>
+    <button class="filter-btn" data-filter="归档">归档</button>
+  </div>
+
+  <div class="bulk-bar">
+    <span class="sel-count" id="sel-count" style="display:none"></span>
+    <button class="btn upload" id="upload-btn" disabled onclick="openUploadModal()">上传到 AWS</button>
+    <button class="btn" id="copy-sel-btn" disabled onclick="copySelected()">复制已选 URL</button>
+    <select class="status-select" id="bulk-status">
+      <option value="">改变状态…</option>
+      <option value="待上传">待上传</option>
+      <option value="未使用">未使用</option>
+      <option value="已使用">已使用</option>
+      <option value="归档">归档</option>
+    </select>
+    <button class="btn primary" id="apply-status-btn" disabled onclick="applyBulkStatus()">应用</button>
+    <button class="reload-btn" onclick="loadData()" title="刷新">↺</button>
+  </div>
+</div>
+
+<!-- Upload progress modal -->
+<div id="upload-overlay">
+  <div class="upload-card">
+    <h2>上传到 AWS S3</h2>
+    <ul class="upload-list" id="upload-list"></ul>
+    <div class="actions">
+      <button class="btn" id="upload-cancel-btn" onclick="closeUploadModal()">取消</button>
+      <button class="btn upload" id="upload-confirm-btn" onclick="startUpload()">确认上传</button>
+      <button class="btn primary" id="upload-done-btn" style="display:none" onclick="closeUploadModal()">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table id="main-table">
+    <thead>
+      <tr>
+        <th class="th-check"><input type="checkbox" id="select-all" onchange="toggleAll(this)"></th>
+        <th class="th-thumb">预览</th>
+        <th>文件名</th>
+        <th>URL</th>
+        <th class="th-date">暂存时间</th>
+        <th class="th-size">大小</th>
+        <th class="th-status">状态</th>
+        <th class="th-copy">复制</th>
+        <th class="th-del"></th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="empty" id="empty-msg" style="display:none">
+    暂无记录。运行 <code>python3 stage_webp.py 图片.png</code> 开始暂存。
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Lightbox -->
+<div id="lightbox" onclick="lbClickOutside(event)">
+  <img id="lb-img" src="" alt="">
+  <div class="lb-bar" onclick="event.stopPropagation()">
+    <button class="lb-nav" onclick="lbPrev()">&#8592;</button>
+    <span class="lb-name" id="lb-name"></span>
+    <button class="lb-nav" onclick="lbNext()">&#8594;</button>
+    <button class="lb-close" onclick="lbClose()">&#x2715;</button>
+  </div>
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const API_BASE = '';  // same origin when served via server.py
+const STATUS_KEY  = 'capy-status-v2';
+const STATUS_CYCLE_STAGED   = ['待上传', '归档'];
+const STATUS_CYCLE_UPLOADED = ['未使用', '已使用', '归档'];
+const IS_SERVER = window.location.protocol !== 'file:';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let allRows  = [];
+let selected = new Set();
+let filter   = 'all';
+let hidden   = new Set();
+
+// ── Server check ──────────────────────────────────────────────────────────────
+async function checkServer() {
+  const dot = document.getElementById('server-dot');
+  try {
+    const r = await fetch('/api/rows', { signal: AbortSignal.timeout(1000) });
+    dot.className = r.ok ? 'server-dot online' : 'server-dot offline';
+    dot.title = r.ok ? 'Server online' : 'Server error';
+  } catch {
+    dot.className = 'server-dot offline';
+    dot.title = 'Server offline — run: python3 server.py';
+  }
+}
+
+// ── Status persistence ────────────────────────────────────────────────────────
+function loadStatusMap() {
+  try { return JSON.parse(localStorage.getItem(STATUS_KEY) || '{}'); }
+  catch { return {}; }
+}
+async function saveStatus(filename, status) {
+  const map = loadStatusMap();
+  map[filename] = status;
+  localStorage.setItem(STATUS_KEY, JSON.stringify(map));
+  if (IS_SERVER) {
+    await fetch('/api/status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, status })
+    }).catch(() => {});
+  }
+}
+function getStatus(filename, csvStatus) {
+  const map = loadStatusMap();
+  return map[filename] || csvStatus || '待上传';
+}
+
+// ── CSV parser ────────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const cols = [];
+    let cur = '', inQ = false;
+    for (const ch of line) {
+      if (ch === '"') { inQ = !inQ; }
+      else if (ch === ',' && !inQ) { cols.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    cols.push(cur);
+    const row = {};
+    headers.forEach((h, i) => row[h] = (cols[i] || '').trim());
+    return row;
+  });
+}
+
+// ── Load data ─────────────────────────────────────────────────────────────────
+async function loadData() {
+  // Fetch CSV and hidden list independently so a failure in one doesn't wipe the other
+  const [csvResult, hiddenResult] = await Promise.allSettled([
+    fetch('/capy-uploads.csv?t=' + Date.now()),
+    fetch('/api/hidden?t=' + Date.now())
+  ]);
+
+  if (csvResult.status === 'fulfilled' && csvResult.value.ok) {
+    try { allRows = parseCSV(await csvResult.value.text()); }
+    catch { allRows = []; }
+  } else {
+    allRows = [];
+  }
+
+  if (hiddenResult.status === 'fulfilled' && hiddenResult.value.ok) {
+    try { hidden = new Set(await hiddenResult.value.json()); }
+    catch { /* keep current hidden set */ }
+  }
+  // If hidden fetch failed, keep whatever is already in `hidden` (don't reset to empty)
+
+  render();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function imgSrc(row) {
+  if (row.url && row.url.startsWith('http')) return row.url;
+  // staged: serve via /staged/ endpoint
+  if (row.filename) return `/staged/${row.filename}`;
+  return '';
+}
+
+function render() {
+  const tbody = document.getElementById('tbody');
+  const emptyMsg = document.getElementById('empty-msg');
+
+  const rows = allRows
+    .filter(r => !hidden.has(r.filename))
+    .map(r => ({ ...r, status: getStatus(r.filename, r.status) }));
+
+  const visible = filter === 'all' ? rows : rows.filter(r => r.status === filter);
+
+  document.getElementById('total-count').textContent = rows.length + ' 张';
+  document.getElementById('main-table').style.display = visible.length ? '' : 'none';
+  emptyMsg.style.display = visible.length ? 'none' : '';
+
+  tbody.innerHTML = '';
+  visible.forEach(row => {
+    const isStaged  = row.status === '待上传';
+    const hasUrl    = row.url && row.url.startsWith('http');
+    const src       = imgSrc(row);
+    const tr        = document.createElement('tr');
+    if (selected.has(row.filename)) tr.classList.add('selected');
+    if (isStaged) tr.classList.add('staged-row');
+
+    tr.innerHTML = `
+      <td><input type="checkbox" ${selected.has(row.filename) ? 'checked' : ''}
+          onchange="toggleRow(this,'${esc(row.filename)}')" data-fn="${esc(row.filename)}"
+          data-url="${esc(row.url||'')}"></td>
+      <td>${src ? `<img class="thumb" src="${esc(src)}" loading="lazy"
+          onclick="lbOpen('${esc(row.filename)}')"
+          onerror="this.style.opacity='.15'">` : '<div class="thumb"></div>'}</td>
+      <td><div class="filename" title="${esc(row.filename)}">${esc(row.filename)}</div></td>
+      <td><div class="url-cell${hasUrl?'':' empty'}" title="${esc(row.url||'')}">${
+        hasUrl ? esc(row.url) : '未上传'}</div></td>
+      <td class="meta">${esc(row.upload_date||'')}</td>
+      <td class="meta">${row.size_kb ? row.size_kb+' KB' : '—'}</td>
+      <td><span class="status-badge s-${esc(row.status)}"
+          onclick="cycleStatus('${esc(row.filename)}','${esc(row.status)}')"
+          >${esc(row.status)}</span></td>
+      <td><button class="copy-btn" ${!hasUrl?'disabled':''}
+          onclick="copyUrl('${esc(row.url||'')}',this)">复制</button></td>
+      <td><button class="del-btn" title="从 Gallery 移除"
+          onclick="hideRow('${esc(row.filename)}')">&#x2715;</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  updateBulkUI();
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Selection ─────────────────────────────────────────────────────────────────
+function toggleRow(cb, fn) {
+  if (cb.checked) selected.add(fn);
+  else selected.delete(fn);
+  updateBulkUI();
+  cb.closest('tr').classList.toggle('selected', cb.checked);
+}
+
+function toggleAll(masterCb) {
+  document.querySelectorAll('#tbody input[type=checkbox]').forEach(cb => {
+    cb.checked = masterCb.checked;
+    if (masterCb.checked) selected.add(cb.dataset.fn);
+    else selected.delete(cb.dataset.fn);
+    cb.closest('tr').classList.toggle('selected', masterCb.checked);
+  });
+  updateBulkUI();
+}
+
+function updateBulkUI() {
+  const n = selected.size;
+  const selCount  = document.getElementById('sel-count');
+  const copyBtn   = document.getElementById('copy-sel-btn');
+  const applyBtn  = document.getElementById('apply-status-btn');
+  const uploadBtn = document.getElementById('upload-btn');
+
+  selCount.style.display = n ? '' : 'none';
+  if (n) selCount.textContent = `已选 ${n} 张`;
+
+  copyBtn.disabled  = n === 0;
+  applyBtn.disabled = n === 0;
+
+  // Upload button: only enable if at least one selected row is "待上传"
+  const stagedSelected = getSelectedRows().filter(r => r.status === '待上传');
+  uploadBtn.disabled = stagedSelected.length === 0;
+}
+
+function getSelectedRows() {
+  return allRows.filter(r => selected.has(r.filename))
+    .map(r => ({ ...r, status: getStatus(r.filename, r.status) }));
+}
+
+// ── Copy ──────────────────────────────────────────────────────────────────────
+function copyText(text, onSuccess) {
+  const attempt = navigator.clipboard && window.isSecureContext
+    ? navigator.clipboard.writeText(text)
+    : Promise.reject('no clipboard api');
+
+  attempt.then(onSuccess).catch(() => {
+    // execCommand fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) { onSuccess(); }
+    else {
+      // Last resort: prompt dialog — browser pre-selects text, user hits Ctrl+C
+      window.prompt('按 Ctrl+C 复制:', text);
+    }
+  });
+}
+
+function copyUrl(url, btn) {
+  if (!url) return;
+  copyText(url, () => {
+    btn.textContent = '已复制';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 1500);
+  });
+}
+
+function copySelected() {
+  const urls = getSelectedRows()
+    .filter(r => r.url && r.url.startsWith('http'))
+    .map(r => r.url).join('\n');
+  if (!urls) { showToast('所选图片暂无 URL（尚未上传）'); return; }
+  copyText(urls, () => showToast(`已复制 ${urls.split('\n').length} 条 URL`));
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+async function cycleStatus(filename, current) {
+  const cycle = current === '待上传' ? STATUS_CYCLE_STAGED : STATUS_CYCLE_UPLOADED;
+  const idx  = cycle.indexOf(current);
+  const next = cycle[(idx + 1) % cycle.length];
+  await saveStatus(filename, next);
+  render();
+}
+
+async function applyBulkStatus() {
+  const status = document.getElementById('bulk-status').value;
+  if (!status || !selected.size) return;
+  for (const fn of selected) await saveStatus(fn, status);
+  showToast(`已将 ${selected.size} 张标记为「${status}」`);
+  render();
+}
+
+// ── Hide / delete from gallery ────────────────────────────────────────────────
+async function hideRow(filename) {
+  hidden.add(filename);
+  selected.delete(filename);
+  render();
+  showToast(`已从 Gallery 移除：${filename}`);
+  if (IS_SERVER) {
+    await fetch('/api/hide', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, hidden: true })
+    }).catch(() => {});
+  }
+}
+
+// ── Upload modal ──────────────────────────────────────────────────────────────
+let pendingUpload = [];
+
+function openUploadModal() {
+  pendingUpload = getSelectedRows().filter(r => r.status === '待上传');
+  if (!pendingUpload.length) return;
+
+  const ul = document.getElementById('upload-list');
+  ul.innerHTML = pendingUpload.map(r => `
+    <li id="up-${esc(r.filename)}">
+      <span class="up-icon">🟡</span>
+      <span class="up-name" title="${esc(r.filename)}">${esc(r.filename)}</span>
+      <span class="up-status up-pending">等待确认</span>
+    </li>
+  `).join('');
+
+  document.getElementById('upload-cancel-btn').style.display = '';
+  document.getElementById('upload-confirm-btn').style.display = '';
+  document.getElementById('upload-done-btn').style.display = 'none';
+  document.getElementById('upload-overlay').classList.add('show');
+}
+
+function closeUploadModal() {
+  document.getElementById('upload-overlay').classList.remove('show');
+  loadData();
+}
+
+async function startUpload() {
+  if (!pendingUpload.length) return;
+
+  document.getElementById('upload-cancel-btn').style.display = 'none';
+  document.getElementById('upload-confirm-btn').style.display = 'none';
+
+  for (const row of pendingUpload) {
+    const li      = document.getElementById('up-' + row.filename);
+    const icon    = li.querySelector('.up-icon');
+    const status  = li.querySelector('.up-status');
+    icon.textContent   = '🔄';
+    status.className   = 'up-status up-running';
+    status.textContent = '上传中…';
+
+    try {
+      const res  = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filenames: [row.filename] })
+      });
+      const data = await res.json();
+      const result = data.results?.[0];
+
+      if (result?.ok) {
+        icon.textContent   = '✅';
+        status.className   = 'up-status up-done';
+        status.textContent = result.url;
+        await saveStatus(row.filename, '未使用');
+      } else {
+        icon.textContent   = '❌';
+        status.className   = 'up-status up-err';
+        status.textContent = result?.error || '上传失败';
+      }
+    } catch (e) {
+      icon.textContent   = '❌';
+      status.className   = 'up-status up-err';
+      status.textContent = '网络错误: ' + e.message;
+    }
+  }
+
+  document.getElementById('upload-done-btn').style.display = '';
+}
+
+// ── Filter ────────────────────────────────────────────────────────────────────
+document.getElementById('filters').addEventListener('click', e => {
+  if (!e.target.matches('.filter-btn')) return;
+  filter = e.target.dataset.filter;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  e.target.classList.add('active');
+  selected.clear();
+  render();
+});
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ── Lightbox ──────────────────────────────────────────────────────────────────
+let lbIndex = 0;
+
+function lbVisibleRows() {
+  const rows = allRows
+    .filter(r => !hidden.has(r.filename))
+    .map(r => ({ ...r, status: getStatus(r.filename, r.status) }));
+  return filter === 'all' ? rows : rows.filter(r => r.status === filter);
+}
+
+function lbOpen(filename) {
+  const rows = lbVisibleRows();
+  lbIndex = rows.findIndex(r => r.filename === filename);
+  if (lbIndex === -1) return;
+  lbShow(rows[lbIndex]);
+  document.getElementById('lightbox').classList.add('show');
+}
+
+function lbShow(row) {
+  document.getElementById('lb-img').src = imgSrc(row);
+  document.getElementById('lb-name').textContent = row.filename;
+}
+
+function lbPrev() {
+  const rows = lbVisibleRows();
+  lbIndex = (lbIndex - 1 + rows.length) % rows.length;
+  lbShow(rows[lbIndex]);
+}
+
+function lbNext() {
+  const rows = lbVisibleRows();
+  lbIndex = (lbIndex + 1) % rows.length;
+  lbShow(rows[lbIndex]);
+}
+
+function lbClose() {
+  document.getElementById('lightbox').classList.remove('show');
+}
+
+function lbClickOutside(e) {
+  if (e.target === document.getElementById('lightbox')) lbClose();
+}
+
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('lightbox').classList.contains('show')) return;
+  if (e.key === 'Escape') lbClose();
+  if (e.key === 'ArrowLeft') lbPrev();
+  if (e.key === 'ArrowRight') lbNext();
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+checkServer();
+loadData();
+setInterval(checkServer, 10000);
+</script>
+</body>
+</html>

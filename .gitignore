@@ -1,0 +1,8 @@
+.env
+raw/
+staged/
+capy-uploads.csv
+capy-hidden.json
+__pycache__/
+*.pyc
+.DS_Store
